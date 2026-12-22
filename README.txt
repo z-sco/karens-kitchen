@@ -31,7 +31,8 @@ STEP 3: ADDING MORE RECIPES LATER
 2. Add the recipe to the end of recipes.json. Copy an existing one and change it.
    - "id" must be new and never reused (rec-28, rec-29, ...). Don't change the id of an existing recipe.
    - "cardNumber" is the next number.
-   - "category" must match a chapter: Soups & Chili, Chicken & Poultry, Beef & Pork, Pasta, or Breakfast & Appetizers.
+   - "category" must match a chapter: Soups & Chili, Chicken & Poultry, Beef & Pork, Pasta, Breakfast & Appetizers,
+     Salads, Sides, Breads, or Desserts. Anything else shows under "Other". A chapter appears once it has a recipe.
    - "image" is the photo's path, or "" for no photo.
 3. Publish the folder again.
 
