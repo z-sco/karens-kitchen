@@ -11,7 +11,9 @@ Option A — Netlify Drop (Fastest):
 3. Copy the https://... link it gives you (you can rename the site to something easy like karens-kitchen.netlify.app).
 
 Option B — GitHub Pages / Cloudflare Pages:
-Upload all 6 files in this folder to a static site repo and enable Pages.
+Upload EVERYTHING in this folder (including the photos, images and vendor folders) to a static site repo and enable Pages.
+
+Note: the app has to be opened from a web address. Double-clicking index.html won't load the recipes.
 
 STEP 2: INSTALL ON KAREN'S iPHONE
 ---------------------------------
@@ -25,4 +27,24 @@ STEP 2: INSTALL ON KAREN'S iPHONE
 
 STEP 3: ADDING MORE RECIPES LATER
 ---------------------------------
-Whenever we add the next batch of Karen's recipes, just drop the updated folder onto your Netlify/Pages site—Karen's iPhone will automatically pick up the new recipes the next time she opens the app online!
+1. Put the dish photo in the "photos" folder, e.g. photos/recipe-028.jpg (about 640 px wide is plenty).
+2. Add the recipe to the end of recipes.json. Copy an existing one and change it.
+   - "id" must be new and never reused (rec-28, rec-29, ...). Don't change the id of an existing recipe.
+   - "cardNumber" is the next number.
+   - "category" must match a chapter: Soups & Chili, Chicken & Poultry, Beef & Pork, Pasta, or Breakfast & Appetizers.
+   - "image" is the photo's path, or "" for no photo.
+3. Publish the folder again.
+
+Karen's iPhone picks up new recipes and corrections the next time she opens the app online.
+Her favorites, edits, deletions and own recipes are saved separately on her phone and are kept.
+If she has edited a recipe herself, the parts she changed stay her way.
+
+WHAT'S IN THE FOLDER
+--------------------
+index.html        The app
+recipes.json      All published recipes
+photos/           Dish photos
+images/           Photo of Mom's cookbook
+vendor/           Styling, icons and fonts, kept here so the app works offline
+sw.js             Offline support
+migrate-v3.json   Moves favorites and edits over from the first version. Leave it in place.
