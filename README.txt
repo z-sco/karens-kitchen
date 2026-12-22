@@ -20,7 +20,7 @@ STEP 2: INSTALL ON KAREN'S iPHONE
 1. Open the https:// link in Safari on Karen's iPhone.
 2. Tap the Share button (square with upward arrow) at the bottom of Safari.
 3. Scroll down and tap "Add to Home Screen", then tap "Add".
-4. Karen now has a full-screen "Karen's Kitchen" app with the red-and-cream Better Homes gingham icon!
+4. Karen now has a full-screen "Karen's Kitchen" app with the red gingham cooking-pot icon!
    - Works offline once opened once.
    - Never expires (no 7-day Xcode limit, no $99/yr Apple Developer fee).
    - Screen stays awake automatically in Cook Mode.

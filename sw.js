@@ -2,15 +2,15 @@
 // Recipes and the page itself: newest version when online, saved copy when offline.
 // Everything else: saved copy right away, refreshed in the background.
 // Change CACHE_NAME only when adding or removing files in CORE_ASSETS.
-const CACHE_NAME = 'karens-kitchen-pwa-v3';
+const CACHE_NAME = 'karens-kitchen-pwa-v4';
 const CORE_ASSETS = [
   './index.html',
   './recipes.json',
   './migrate-v3.json',
   './manifest.json',
-  './apple-touch-icon.png',
-  './icon-192.png',
-  './icon-512.png',
+  './icon-pot-180.png',
+  './icon-pot-192.png',
+  './icon-pot-512.png',
   './images/moms-book.jpg',
   './vendor/tailwind-3.4.17.js',
   './vendor/lucide-0.460.0.min.js',
