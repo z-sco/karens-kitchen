@@ -430,7 +430,12 @@
             <input
               id="search-input"
               type="text"
-              placeholder="Search by dish or ingredient"
+              enterkeyhint="search"
+              autocorrect="off"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Search recipes"
+              placeholder="Try “chicken lime” or “beans”"
               class="w-full pl-10 pr-9 py-2.5 bg-[#FFFDF7] border border-[#C8B592] rounded-xl text-sm text-[#111820] placeholder-[#8A7960] focus:outline-none focus:ring-2 focus:ring-[#C42626]"
             />
             <button id="btn-clear-search" type="button" aria-label="Clear search" class="hidden absolute right-0 top-1/2 -translate-y-1/2 text-[#7A6A53] hover:text-[#111820] p-3">
@@ -482,6 +487,10 @@
           <span>Show All Recipes</span>
         </button>
       </div>
+
+      <!-- Search messages -->
+      <p id="search-notice" role="status" class="text-sm text-[#5A4D3F] px-1 empty:hidden"></p>
+      <button id="btn-search-all" type="button" class="hidden min-h-[44px] w-full sm:w-auto bg-[#FAF4E4] border border-[#C8B592] text-[#C42626] text-sm font-bold px-4 rounded-xl"></button>
 
       <!-- Recipe Cards Grid OR Compact Binder Index -->
       <div id="recipes-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4">
@@ -1596,35 +1605,164 @@
     }
 
     // =========================================================================
-    // FILTER & RENDER RECIPES (Cards Grid vs. Compact Binder Index)
+    // SEARCH
+    // Every word must appear somewhere in the recipe, in any order. Titles count most.
+    // Understands plurals, accents, a few kitchen synonyms and small typos.
     // =========================================================================
-    function getFilteredRecipes() {
-      const q = state.searchQuery.trim().toLowerCase();
-      let list = state.recipes.filter((r) => {
-        if (state.activeCategory === "FAV" && !r.favorite) return false;
-        if (
-          state.activeCategory !== "ALL" &&
-          state.activeCategory !== "FAV" &&
-          chapterOf(r) !== state.activeCategory
-        ) {
-          return false;
+    const SEARCH_SKIP = new Set("a an and the of in on for to or with recipe recipes".split(" "));
+    const SEARCH_FIELDS = [["title", 100], ["category", 40], ["ingredients", 30], ["note", 12], ["source", 12], ["steps", 4]];
+    const SEARCH_SYNONYMS = [
+      ["chili", "chile", "chilli"],
+      ["scallion", "green onion", "spring onion"],
+      ["chickpea", "garbanzo"],
+      ["veggie", "veg", "vegetable"],
+      ["parmesan", "parm", "parmigiano"],
+      ["stock", "broth"],
+      ["shrimp", "prawn"],
+      ["bbq", "barbecue"],
+      ["hamburger", "ground beef"],
+      ["crockpot", "crock pot", "slow cooker"]
+    ].map((group) => group.map((phrase) => searchWords(phrase).map(searchStem)));
+
+    function searchWords(text) {
+      return String(text || "")
+        .toLowerCase()
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/['’]/g, "")
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w && !SEARCH_SKIP.has(w));
+    }
+
+    // "tomatoes" and "tomato", "berries" and "berry" become the same
+    function searchStem(word) {
+      if (word.length < 4) return word.length === 3 ? word.replace(/y$/, "i") : word;
+      return word
+        .replace(/(o|sh|ch|x|ss|z)es$/, "$1")
+        .replace(/([^su])s$/, "$1")
+        .replace(/(ie|y)$/, "i");
+    }
+
+    // Number of typing slips between two words (swapped neighbours count as one)
+    function typoDistance(a, b) {
+      const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+      for (let j = 1; j <= b.length; j++) d[0][j] = j;
+      for (let i = 1; i <= a.length; i++) {
+        for (let j = 1; j <= b.length; j++) {
+          const same = a[i - 1] === b[j - 1] ? 0 : 1;
+          d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + same);
+          if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+            d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+          }
         }
-        if (q) {
-          const hay = [
-            r.title,
-            r.category,
-            r.note,
-            r.source,
-            ...(r.ingredients || []),
-            ...(r.steps || [])
-          ]
-            .join(" ")
-            .toLowerCase();
-          if (!hay.includes(q)) return false;
+      }
+      return d[a.length][b.length];
+    }
+
+    function searchRecipes(query) {
+      const typed = [...new Set(searchWords(query))];
+      if (typed.length === 0) return null;
+
+      const docs = state.recipes.map((rec) => ({
+        rec,
+        fields: SEARCH_FIELDS.map(([name, weight]) => ({
+          name,
+          weight,
+          lines: [].concat(rec[name] || []).map((line) => searchWords(line).map(searchStem))
+        }))
+      }));
+      // Every word used in any recipe: stem -> spellings
+      const vocab = new Map();
+      state.recipes.forEach((rec) =>
+        SEARCH_FIELDS.forEach(([name]) =>
+          [].concat(rec[name] || []).forEach((line) =>
+            searchWords(line).forEach((w) => vocab.set(w, searchStem(w))))));
+      const stems = new Set(vocab.values());
+
+      const hasPhrase = (line, phrase) =>
+        line.some((_, i) => phrase.every((w, k) => line[i + k] === w));
+
+      let corrected = false;
+      const corrections = [];
+      const wanted = typed.map((word) => {
+        const stem = searchStem(word);
+        const group = SEARCH_SYNONYMS.find((g) => g.some((p) => p.length === 1 && p[0] === stem));
+        if (group || stems.has(stem)) {
+          corrections.push(word);
+          return group || [[stem]];
         }
-        return true;
+        // Still typing: "chick" finds "chicken"
+        const starts = [...vocab].filter(([w]) => w.startsWith(word)).map(([, s]) => [s]);
+        if (starts.length) {
+          corrections.push(word);
+          return starts;
+        }
+        // Typo: closest spelling
+        const allowed = word.length >= 8 ? 2 : word.length >= 4 ? 1 : 0;
+        let best = allowed + 1;
+        let found = [];
+        if (allowed) {
+          vocab.forEach((s, w) => {
+            if (w.length < 4 || w[0] !== word[0]) return;
+            const dist = typoDistance(word, w);
+            if (dist < best) { best = dist; found = []; }
+            if (dist === best && dist <= allowed) found.push(w);
+          });
+        }
+        if (found.length) corrected = true;
+        corrections.push(found[0] || word);
+        return found.map((w) => [vocab.get(w)]);
       });
 
+      const phrase = typed.map(searchStem);
+      let results = docs.map(({ rec, fields }) => {
+        let score = 0;
+        let matched = 0;
+        const reasons = new Set();
+        let inSteps = false;
+        wanted.forEach((options) => {
+          const field = fields.find((f) => f.lines.some((l) => options.some((p) => hasPhrase(l, p))));
+          if (!field) return;
+          matched++;
+          score += field.weight;
+          if (field.name === "ingredients") {
+            const i = field.lines.findIndex((l) => options.some((p) => hasPhrase(l, p)));
+            reasons.add(rec.ingredients[i]);
+          }
+          if (field.name === "steps") inSteps = true;
+        });
+        if (phrase.length > 1 && fields[0].lines.some((l) => hasPhrase(l, phrase))) score += 100;
+        const why = reasons.size ? "Has " + [...reasons].join(" + ") : inSteps ? "Mentioned in the directions" : "";
+        return { rec, score, matched, why };
+      });
+
+      const most = Math.max(0, ...results.map((r) => r.matched));
+      results = results.filter((r) => r.matched > 0 && r.matched === most);
+      const partial = most > 0 && most < wanted.length;
+      const notice = partial
+        ? "No recipe has all of those words. These come closest."
+        : corrected && results.length
+          ? `Showing results for “${corrections.join(" ")}”`
+          : "";
+      return { results, notice };
+    }
+
+    function inActiveChapter(r) {
+      if (state.activeCategory === "FAV") return !!r.favorite;
+      return state.activeCategory === "ALL" || chapterOf(r) === state.activeCategory;
+    }
+
+    // =========================================================================
+    // FILTER & RENDER RECIPES (Cards Grid vs. Compact Binder Index)
+    // =========================================================================
+    function getFilteredRecipes(found) {
+      const list = found
+        ? found.results.map((r) => r.rec).filter(inActiveChapter)
+        : state.recipes.filter(inActiveChapter);
+
+      if (found && state.sortBy === "chapter") {
+        const score = new Map(found.results.map((r) => [r.rec, r.score]));
+        return list.sort((a, b) => score.get(b) - score.get(a) || (a.cardNumber || 0) - (b.cardNumber || 0));
+      }
       if (state.sortBy === "az") {
         list.sort((a, b) => a.title.localeCompare(b.title));
       } else if (state.sortBy === "favorites") {
@@ -1646,7 +1784,17 @@
       const resetBtn = document.getElementById("btn-reset-filters");
       if (!container || !emptyState) return;
 
-      const filtered = getFilteredRecipes();
+      const found = searchRecipes(state.searchQuery);
+      const filtered = getFilteredRecipes(found);
+      const why = new Map(found ? found.results.map((r) => [r.rec.id, r.why]) : []);
+
+      // Say when matches are hidden by the chapter or Favorites being viewed
+      const elsewhere = found ? found.results.length - filtered.length : 0;
+      const place = state.activeCategory === "FAV" ? "outside Favorites" : "in other chapters";
+      document.getElementById("search-notice").textContent = found ? found.notice : "";
+      const searchAllBtn = document.getElementById("btn-search-all");
+      searchAllBtn.textContent = `Show ${elsewhere} ${filtered.length ? "more " : ""}${place}`;
+      searchAllBtn.classList.toggle("hidden", elsewhere === 0);
 
       const chObj = CHAPTERS.find((c) => c.id === state.activeCategory);
       if (heading) {
@@ -1669,7 +1817,9 @@
         document.getElementById("empty-title").textContent = noFavorites ? "No favorites yet" : "No recipes found";
         document.getElementById("empty-text").textContent = noFavorites
           ? "Tap the heart on any recipe to keep it here."
-          : "Try clearing your search, or add a new recipe card to Karen’s binder.";
+          : elsewhere > 0
+            ? `Nothing here, but there ${elsewhere === 1 ? "is 1 match" : `are ${elsewhere} matches`} ${place}.`
+            : "Try clearing your search, or add a new recipe card to Karen’s binder.";
         emptyState.classList.remove("hidden");
         return;
       }
@@ -1694,7 +1844,7 @@
                     ${r.title}
                   </div>
                   <div class="text-xs text-[#6E5E48] truncate">
-                    ${r.category} • Prep ${r.prepTime} • Cook ${r.cookTime} • ${r.servings} servings
+                    ${why.get(r.id) || `${r.category} • Prep ${r.prepTime} • Cook ${r.cookTime} • ${r.servings} servings`}
                   </div>
                 </div>
               </div>
@@ -1760,6 +1910,7 @@
                     <h3 class="font-serif-bhg font-bold text-lg sm:text-xl text-[#111820] group-hover:text-[#C42626] transition leading-snug">
                       ${r.title}
                     </h3>
+                    ${why.get(r.id) ? `<p class="text-sm text-[#5A4D3F] font-semibold line-clamp-2">${why.get(r.id)}</p>` : ""}
 
                     <p class="font-handwriting text-base sm:text-lg text-[#3A2E25] line-clamp-2 bg-[#FAF4E4] px-2.5 py-1.5 rounded-lg border-l-2 border-[#C42626]">
                       “${r.note || "A tried-and-true favorite from Karen’s recipe binder."}”
@@ -2355,6 +2506,20 @@
         state.searchQuery = searchInput.value;
         clearSearchBtn.classList.toggle("hidden", !state.searchQuery);
         renderRecipesList();
+      });
+
+      // The keyboard's Search key puts the keyboard away so the results show
+      searchInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") searchInput.blur();
+      });
+
+      document.getElementById("btn-search-all").addEventListener("click", () => {
+        const q = state.searchQuery;
+        switchMainTab("cookbook");
+        state.activeCategory = "ALL";
+        state.searchQuery = searchInput.value = q;
+        clearSearchBtn.classList.remove("hidden");
+        renderAllCookbook();
       });
 
       clearSearchBtn.addEventListener("click", () => {
