@@ -156,6 +156,10 @@
     #bottom-nav { padding-bottom: env(safe-area-inset-bottom); }
 
     #active-timer-bar { top: max(0.5rem, env(safe-area-inset-top)); }
+    #active-timer-bar.ringing { animation: alarm-flash 1s ease-in-out infinite; }
+    #active-timer-bar.ringing #btn-stop-timer { background: #fff; color: #A61D1D; font-weight: 800; padding: 0.6rem 1.25rem; }
+    @keyframes alarm-flash { 50% { box-shadow: 0 0 0 10px rgba(196, 38, 38, 0.45); } }
+    @media (prefers-reduced-motion: reduce) { #active-timer-bar.ringing { animation: none; } }
 
     .no-scrollbar { scrollbar-width: none; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -222,8 +226,8 @@
   <div id="active-timer-bar" class="no-print hidden fixed left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-1rem)] items-center gap-2 bg-[#C42626] text-white pl-4 pr-1.5 py-1.5 rounded-full font-semibold shadow-xl border-2 border-[#FAF4E4] text-sm">
     <i data-lucide="timer" class="w-5 h-5 flex-shrink-0"></i>
     <span id="active-timer-label" class="truncate">Timer</span>
-    <span id="active-timer-readout" class="font-mono text-lg font-bold">00:00</span>
-    <button id="btn-stop-timer" type="button" class="bg-black/25 hover:bg-black/40 rounded-full px-3.5 py-1.5 text-sm">
+    <span id="active-timer-readout" class="font-mono text-lg font-bold whitespace-nowrap flex-shrink-0">00:00</span>
+    <button id="btn-stop-timer" type="button" class="bg-black/25 hover:bg-black/40 rounded-full px-3.5 py-1.5 text-sm flex-shrink-0">
       Stop
     </button>
   </div>
@@ -1059,7 +1063,10 @@
       deleteCandidateId: null,
       activeTimerInterval: null,
       activeTimerSeconds: 0,
-      activeTimerLabel: ""
+      activeTimerLabel: "",
+      activeTimerEndsAt: 0,
+      activeTimerDone: false,
+      activeTimerDoneText: ""
     };
 
     // =========================================================================
@@ -1243,25 +1250,83 @@
       }, duration);
     }
 
-    function playKitchenBell() {
+    // Kitchen alarm: four quick beeps and a rest, repeated until Stop is tapped.
+    const ALARM_MAX_MS = 2 * 60 * 1000;
+    let alarmCtx = null;
+    let alarmSource = null;
+    let alarmTimeout = null;
+
+    // One second of alarm, looped while ringing.
+    function alarmSamples(rate) {
+      const data = new Float32Array(rate);
+      const beep = 0.085;
+      for (let b = 0; b < 4; b++) {
+        const from = Math.round(b * 0.145 * rate);
+        const len = Math.round(beep * rate);
+        for (let i = 0; i < len; i++) {
+          const t = i / rate;
+          const edge = Math.min(1, t / 0.004, (beep - t) / 0.008); // no clicks
+          const w = 2 * Math.PI * 1050 * t;
+          data[from + i] = 0.72 * edge * (Math.sin(w) + 0.5 * Math.sin(2 * w) + 0.35 * Math.sin(3 * w));
+        }
+      }
+      return data;
+    }
+
+    // iPhones only allow sound that was set up by a tap, so this runs when a timer is started.
+    function prepareAlarm() {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const now = ctx.currentTime;
-        [880, 1318.5].forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(freq, now + idx * 0.18);
-          gain.gain.setValueAtTime(0.25, now + idx * 0.18);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.18 + 1.2);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + idx * 0.18);
-          osc.stop(now + idx * 0.18 + 1.25);
-        });
+        if (!alarmCtx || alarmCtx.state === "closed") alarmCtx = new AudioCtx();
+        resumeAlarmAudio();
       } catch (e) {}
+    }
+
+    function resumeAlarmAudio() {
+      if (!alarmCtx || alarmCtx.state === "running") return;
+      const p = alarmCtx.resume();
+      if (p && p.catch) p.catch(() => {});
+    }
+
+    function setAudioSession(type) {
+      // On newer iPhones "playback" lets the alarm sound even with the ringer switched off.
+      try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {}
+    }
+
+    function startAlarm() {
+      stopAlarm();
+      try {
+        prepareAlarm();
+        if (!alarmCtx) return;
+        if (!state.voiceListening) setAudioSession("playback");
+        const samples = alarmSamples(alarmCtx.sampleRate);
+        const buffer = alarmCtx.createBuffer(1, samples.length, alarmCtx.sampleRate);
+        buffer.getChannelData(0).set(samples);
+        const gain = alarmCtx.createGain();
+        const now = alarmCtx.currentTime;
+        // Starts moderate, reaches full volume after 6 seconds
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.linearRampToValueAtTime(0.9, now + 6);
+        alarmSource = alarmCtx.createBufferSource();
+        alarmSource.buffer = buffer;
+        alarmSource.loop = true;
+        alarmSource.connect(gain);
+        gain.connect(alarmCtx.destination);
+        alarmSource.start();
+        alarmTimeout = setTimeout(() => {
+          stopAlarm();
+          updateTimerBarUI();
+        }, ALARM_MAX_MS);
+      } catch (e) {}
+    }
+
+    function stopAlarm() {
+      clearTimeout(alarmTimeout);
+      if (!alarmSource) return;
+      try { alarmSource.stop(); alarmSource.disconnect(); } catch (e) {}
+      alarmSource = null;
+      setAudioSession("auto");
     }
 
     function speakKitchenText(text) {
@@ -1362,32 +1427,39 @@
     }
 
     function startKitchenTimer(minutes, label) {
-      if (state.activeTimerInterval) {
-        clearInterval(state.activeTimerInterval);
-      }
-      state.activeTimerSeconds = Math.max(1, Math.round(minutes * 60));
+      stopKitchenTimer();
+      prepareAlarm();
+      const seconds = Math.max(1, Math.round(minutes * 60));
+      state.activeTimerSeconds = seconds;
       state.activeTimerLabel = label || "Kitchen Timer";
+      // Count to a clock time: phones pause the page while locked, which would make the timer run late
+      state.activeTimerEndsAt = Date.now() + seconds * 1000;
+      state.activeTimerInterval = setInterval(tickKitchenTimer, 250);
       updateTimerBarUI();
+    }
 
-      state.activeTimerInterval = setInterval(() => {
-        state.activeTimerSeconds -= 1;
-        if (state.activeTimerSeconds <= 0) {
-          clearInterval(state.activeTimerInterval);
-          state.activeTimerInterval = null;
-          state.activeTimerSeconds = 0;
-          playKitchenBell();
-          showToast(`⏰ ${state.activeTimerLabel} finished!`);
-        }
-        updateTimerBarUI();
-      }, 1000);
+    function tickKitchenTimer() {
+      if (!state.activeTimerInterval) return;
+      const left = Math.max(0, Math.ceil((state.activeTimerEndsAt - Date.now()) / 1000));
+      if (left === state.activeTimerSeconds) return;
+      state.activeTimerSeconds = left;
+      if (left === 0) {
+        clearInterval(state.activeTimerInterval);
+        state.activeTimerInterval = null;
+        state.activeTimerDone = true;
+        const lateMin = Math.floor((Date.now() - state.activeTimerEndsAt) / 60000);
+        state.activeTimerDoneText = lateMin > 0 ? `Done ${lateMin} min ago` : "Time’s up!";
+        startAlarm();
+      }
+      updateTimerBarUI();
     }
 
     function stopKitchenTimer() {
-      if (state.activeTimerInterval) {
-        clearInterval(state.activeTimerInterval);
-        state.activeTimerInterval = null;
-      }
+      stopAlarm();
+      clearInterval(state.activeTimerInterval);
+      state.activeTimerInterval = null;
       state.activeTimerSeconds = 0;
+      state.activeTimerDone = false;
       updateTimerBarUI();
     }
 
@@ -1395,19 +1467,23 @@
       const bar = document.getElementById("active-timer-bar");
       const lbl = document.getElementById("active-timer-label");
       const out = document.getElementById("active-timer-readout");
-      if (!bar || !lbl || !out) return;
-      if (state.activeTimerSeconds > 0) {
-        document.body.classList.add("timer-running");
-        bar.classList.remove("hidden");
-        bar.classList.add("flex");
-        lbl.textContent = state.activeTimerLabel;
+      const btn = document.getElementById("btn-stop-timer");
+      if (!bar || !lbl || !out || !btn) return;
+      const done = !!state.activeTimerDone;
+      const visible = done || state.activeTimerSeconds > 0;
+      document.body.classList.toggle("timer-running", visible);
+      bar.classList.toggle("hidden", !visible);
+      bar.classList.toggle("flex", visible);
+      bar.classList.toggle("ringing", !!alarmSource);
+      if (!visible) return;
+      lbl.textContent = state.activeTimerLabel;
+      btn.textContent = done && !alarmSource ? "OK" : "Stop";
+      if (done) {
+        out.textContent = state.activeTimerDoneText;
+      } else {
         const m = Math.floor(state.activeTimerSeconds / 60);
         const s = state.activeTimerSeconds % 60;
         out.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-      } else {
-        document.body.classList.remove("timer-running");
-        bar.classList.add("hidden");
-        bar.classList.remove("flex");
       }
     }
 
@@ -2197,6 +2273,15 @@
       document.getElementById("btn-stop-timer").addEventListener("click", () => {
         stopKitchenTimer();
       });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible") return;
+        if (state.activeTimerInterval || alarmSource) resumeAlarmAudio();
+        tickKitchenTimer();
+      });
+      // If the phone blocked the sound, the next tap anywhere lets it through
+      document.addEventListener("click", () => {
+        if (state.activeTimerInterval || alarmSource) resumeAlarmAudio();
+      }, true);
 
       // Header quick buttons
       document.getElementById("btn-header-keepsake").addEventListener("click", () => {
@@ -2760,10 +2845,12 @@
       let wakeLock = null;
       async function syncWakeLock() {
         const cookModal = document.getElementById('modal-cookmode');
-        const isOpen = cookModal && !cookModal.classList.contains('hidden');
+        // Stay awake in Cook Mode, and while a timer runs: a sleeping phone can't sound the alarm
+        const isOpen = (cookModal && !cookModal.classList.contains('hidden')) ||
+          document.body.classList.contains('timer-running');
         if (isOpen && 'wakeLock' in navigator) {
           try {
-            if (!wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+            if (!wakeLock || wakeLock.released) wakeLock = await navigator.wakeLock.request('screen');
           } catch (e) {}
         } else if (!isOpen && wakeLock) {
           try { await wakeLock.release(); } catch (e) {}
@@ -2772,7 +2859,9 @@
       }
       const cookModalEl = document.getElementById('modal-cookmode');
       if (cookModalEl && 'MutationObserver' in window) {
-        new MutationObserver(syncWakeLock).observe(cookModalEl, { attributes: true, attributeFilter: ['class'] });
+        const wakeObserver = new MutationObserver(syncWakeLock);
+        [cookModalEl, document.body].forEach((el) =>
+          wakeObserver.observe(el, { attributes: true, attributeFilter: ['class'] }));
       }
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') syncWakeLock();

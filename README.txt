@@ -23,7 +23,8 @@ STEP 2: INSTALL ON KAREN'S iPHONE
 4. Karen now has a full-screen "Karen's Kitchen" app with the red gingham cooking-pot icon!
    - Works offline once opened once.
    - Never expires (no 7-day Xcode limit, no $99/yr Apple Developer fee).
-   - Screen stays awake automatically in Cook Mode.
+   - Screen stays awake automatically in Cook Mode and while a timer runs.
+   - Keep the app open while a timer runs. The alarm cannot sound if the phone is locked or in another app.
 
 STEP 3: ADDING MORE RECIPES LATER
 ---------------------------------
