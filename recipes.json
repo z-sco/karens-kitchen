@@ -49,8 +49,9 @@
     "servings": 6,
     "favorite": true,
     "source": "Dinner at the Zoo (Sara Welch)",
-    "sourceUrl": "https://www.dinneratthezoo.com/wprm_print/cilantro-lime-chicken",
-    "image": "photos/recipe-002.jpg",
+    "sourceUrl": "https://www.dinneratthezoo.com/cilantro-lime-chicken/",
+    "image": "photos/recipe-002-dinner-at-the-zoo.jpg",
+    "photoCredit": "Sara Welch, Dinner at the Zoo",
     "note": "Thin-cut breasts, tenders, or boneless thighs all work great. You can blend the cilantro-lime sauce 1 day ahead.",
     "ingredients": [
       "2 lbs boneless skinless chicken breasts (thin-cut preferred)",

@@ -35,6 +35,8 @@ STEP 3: ADDING MORE RECIPES LATER
    - "category" must match a chapter: Soups & Chili, Chicken & Poultry, Beef & Pork, Pasta, Breakfast & Appetizers,
      Salads, Sides, Breads, or Desserts. Anything else shows under "Other". A chapter appears once it has a recipe.
    - "image" is the photo's path, or "" for no photo.
+   - "photoCredit" is optional: who took the photo, e.g. "Sara Welch, Dinner at the Zoo". It shows on the photo and
+     links to "sourceUrl". Only use someone else's photo with their permission.
 3. Publish the folder again.
 
 Karen's iPhone picks up new recipes and corrections the next time she opens the app online.
