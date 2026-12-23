@@ -1839,6 +1839,27 @@
       renderRecipeModalContent();
       const modal = document.getElementById("modal-recipe");
       if (modal) modal.classList.remove("hidden");
+      syncRecipeAddress();
+    }
+
+    // Link that opens one recipe. Recipes added on this device have none: nobody else has them.
+    function recipeLink(rec) {
+      const isWebHosted = location.protocol === "https:" || location.protocol === "http:";
+      return isWebHosted && state.baseRecipes.some((r) => r.id === rec.id)
+        ? `${location.origin}${location.pathname}?recipe=${encodeURIComponent(rec.id)}`
+        : "";
+    }
+
+    // Safari's own Share button sends the page address, so keep it on the open recipe
+    const APP_TITLE = document.title;
+    function syncRecipeAddress() {
+      const isOpen = !document.getElementById("modal-recipe").classList.contains("hidden");
+      const rec = isOpen ? state.recipes.find((r) => r.id === state.selectedRecipeId) : null;
+      document.title = rec ? `${rec.title} — Karen’s Kitchen` : APP_TITLE;
+      try {
+        const url = (rec && recipeLink(rec)) || location.origin + location.pathname;
+        if (url !== location.href) history.replaceState(null, "", url);
+      } catch (e) {}
     }
 
     function renderRecipeModalContent() {
@@ -2382,6 +2403,8 @@
       // Recipe Modal Controls
       const recipeModal = document.getElementById("modal-recipe");
       const closeRecipeModal = () => recipeModal.classList.add("hidden");
+      // Covers every way the recipe can close, including Edit and Delete
+      new MutationObserver(syncRecipeAddress).observe(recipeModal, { attributes: true, attributeFilter: ["class"] });
       document.getElementById("btn-close-recipe-modal").addEventListener("click", closeRecipeModal);
       // Tapping the dark area around the recipe, or pressing Escape, also closes it
       recipeModal.addEventListener("click", (e) => {
@@ -2757,11 +2780,7 @@
       if (rec.sourceUrl) parts.push(`\nOriginal Source: ${rec.sourceUrl}`);
 
       const shareText = parts.join("\n");
-      const isBuiltIn = state.baseRecipes.some((r) => r.id === rec.id);
-      const isWebHosted = location.protocol === "https:" || location.protocol === "http:";
-      const shareUrl = isBuiltIn && isWebHosted
-        ? `${location.origin}${location.pathname}?recipe=${encodeURIComponent(rec.id)}`
-        : "";
+      const shareUrl = recipeLink(rec);
 
       if (navigator.share) {
         try {
