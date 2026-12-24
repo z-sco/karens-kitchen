@@ -934,5 +934,39 @@
       "Make Karen’s Arbol Hot Sauce: roast 4 cloves garlic and 10 dried chile de árbol in a pan with 2 tbsp oil until dark brown, then blend with 1 small tomato and 1½ tbsp vinegar and strain.",
       "Serve pozole steaming hot with chopped onion, diced tomato, shredded cabbage, and homemade árbol hot sauce on the side."
     ]
+  },
+  {
+    "id": "rec-28",
+    "cardNumber": 28,
+    "title": "Chocolate Chip Bars",
+    "category": "Desserts",
+    "prepTime": "20 mins",
+    "cookTime": "14 mins",
+    "servings": 72,
+    "favorite": false,
+    "source": "Karen’s Vintage Cookbook, p. 37 • Doubled",
+    "sourceUrl": "",
+    "image": "",
+    "note": "Karen always doubles this one, so the amounts here are already doubled: about 6 dozen cookie bars from one large rimmed cookie sheet. For a single batch, tap ½x and use a 13×9-inch pan.",
+    "ingredients": [
+      "1 cup granulated sugar",
+      "⅔ cup packed brown sugar",
+      "1 cup butter or margarine, softened",
+      "2 tsp vanilla",
+      "2 eggs",
+      "2½ cups all-purpose flour",
+      "1 tsp baking soda",
+      "1 tsp salt",
+      "1 cup chopped nuts",
+      "12 oz semisweet chocolate chips"
+    ],
+    "steps": [
+      "Preheat the oven to 375°F. Grease and flour a large rimmed cookie sheet (18×13 inches), or two 13×9-inch pans.",
+      "Mix the granulated sugar, brown sugar, butter, and vanilla, then beat in the eggs.",
+      "Stir in the flour, baking soda, and salt. Fold in the nuts and chocolate chips.",
+      "Spread the dough evenly in the pan. Bake 12–14 minutes, until light brown.",
+      "Let cool, then cut into bars about 2×1½ inches.",
+      "Peanut butter version: use only ½ cup butter and add ⅔ cup peanut butter. Beat in ¼ cup water with the eggs, use 1 cup chopped peanuts for the nuts, and bake 22–25 minutes."
+    ]
   }
 ]
